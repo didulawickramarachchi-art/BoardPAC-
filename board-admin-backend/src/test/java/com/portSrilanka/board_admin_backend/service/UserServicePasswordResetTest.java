@@ -7,25 +7,27 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 class UserServicePasswordResetTest {
     @Test
-    void generatesDifferentTemporaryPasswordsForSeparateResets() {
+    void emailsResetLinkWithoutReplacingExistingPassword() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        User user = new User(); user.setId(7L); user.setUsername("legacy-user");
+        PasswordResetService resets = mock(PasswordResetService.class);
+        User user = new User();
+        user.setId(7L);
+        user.setUsername("board-user");
+        user.setPassword("existing-hash");
         when(users.findById(7L)).thenReturn(Optional.of(user));
-        when(encoder.encode(anyString())).thenAnswer(call -> call.getArgument(0));
         UserService service = new UserService(users, mock(RoleRepository.class), encoder,
-                mock(AuditService.class), mock(FileStorageService.class));
+                mock(AuditService.class), mock(FileStorageService.class), resets);
 
-        String first = service.resetPassword(7L);
-        String second = service.resetPassword(7L);
-        assertNotEquals(first, second);
-        assertFalse(first.contains("Temp@12345"));
-        assertTrue(first.substring(first.lastIndexOf(' ') + 1).length() >= 32);
+        assertEquals("Password reset link sent.", service.resetPassword(7L));
+        verify(resets).sendAdminResetEmail(user);
+        assertEquals("existing-hash", user.getPassword());
+        verify(users, never()).save(any());
+        verifyNoInteractions(encoder);
     }
 }

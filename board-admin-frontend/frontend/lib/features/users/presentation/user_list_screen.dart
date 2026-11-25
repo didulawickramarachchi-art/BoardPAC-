@@ -273,7 +273,11 @@ class UserListScreen extends ConsumerWidget {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('$actionLabel successful'),
+                                    content: Text(
+                                      value == 'reset'
+                                          ? 'Password reset link sent.'
+                                          : '$actionLabel successful',
+                                    ),
                                   ),
                                 );
                               }
@@ -686,7 +690,7 @@ String? _actionLabel(String value) {
     'deactivate' => 'User deactivation',
     'lock' => 'User lock',
     'unlock' => 'User unlock',
-    'reset' => 'Password reset',
+    'reset' => 'Send password reset email',
     _ => null,
   };
 }

@@ -46,6 +46,11 @@ public class PasswordResetService {
         userRepository.findByBoardEmailIgnoreCase(email.trim()).ifPresent(this::createAndSendToken);
     }
 
+    @Transactional
+    public void sendAdminResetEmail(User user) {
+        createAndSendToken(user);
+    }
+
     private void createAndSendToken(User user) {
         tokenRepository.deleteByUser(user);
 

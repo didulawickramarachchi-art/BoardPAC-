@@ -22,8 +22,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -37,6 +35,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final FileStorageService fileStorageService;
+    private final PasswordResetService passwordResetService;
 
     private static final long MAX_PROFILE_PICTURE_SIZE = 5 * 1024 * 1024;
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
@@ -177,16 +176,11 @@ public class UserService {
     public String resetPassword(Long id) {
         User user = findUser(id);
 
-        byte[] random = new byte[24];
-        new SecureRandom().nextBytes(random);
-        String temporaryPassword = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        user.setPassword(passwordEncoder.encode(temporaryPassword));
-        userRepository.save(user);
-
+        passwordResetService.sendAdminResetEmail(user);
         auditService.logInfo("USER", "RESET_PASSWORD", user.getUsername(),
-                "Temporary password reset", "WEB");
+                "Password reset link emailed", "WEB");
 
-        return "Password reset successfully. Temporary password: " + temporaryPassword;
+        return "Password reset link sent.";
     }
 
     public String lockUser(Long id) {
