@@ -7,11 +7,18 @@ export const STORAGE_KEYS = Object.freeze({
 
 const browserStorage = () => {
   try {
-    return globalThis.localStorage
+    return globalThis.sessionStorage
   } catch {
     return null
   }
 }
+
+// Remove credentials saved by earlier versions; device and display preferences stay local.
+try {
+  for (const key of [STORAGE_KEYS.accessToken, STORAGE_KEYS.refreshToken, STORAGE_KEYS.currentUser]) {
+    globalThis.localStorage?.removeItem(key)
+  }
+} catch { /* Storage may be unavailable in private browsing. */ }
 
 export const readStoredValue = key => browserStorage()?.getItem(key) || ''
 

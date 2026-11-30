@@ -13,6 +13,7 @@ const createStorage = () => {
 describe('BoardPAC session storage', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', createStorage())
+    vi.stubGlobal('sessionStorage', createStorage())
   })
 
   it('stores and reads auth state', () => {
@@ -21,6 +22,7 @@ describe('BoardPAC session storage', () => {
     expect(getAccessToken()).toBe('access')
     expect(getRefreshToken()).toBe('refresh')
     expect(readStoredUser()).toEqual(user)
+    expect(localStorage.getItem(STORAGE_KEYS.accessToken)).toBeNull()
   })
 
   it('rotates tokens without erasing the current user', () => {
@@ -38,13 +40,14 @@ describe('BoardPAC session storage', () => {
     clearAuthSession()
     expect(localStorage.getItem(STORAGE_KEYS.deviceId)).toBe('device-1')
     expect(localStorage.getItem('unrelated')).toBe('keep-me')
+    expect(sessionStorage.getItem(STORAGE_KEYS.accessToken)).toBeNull()
     expect(readStoredUser()).toBeNull()
   })
 
   it('drops an invalid cached user value', () => {
-    localStorage.setItem(STORAGE_KEYS.currentUser, '{invalid')
+    sessionStorage.setItem(STORAGE_KEYS.currentUser, '{invalid')
     expect(readStoredUser()).toBeNull()
-    expect(localStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.currentUser)
+    expect(sessionStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.currentUser)
   })
 })
 
