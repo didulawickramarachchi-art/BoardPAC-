@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAuthSession, getAccessToken, getRefreshToken, readStoredUser, STORAGE_KEYS, storeAuthSession, storeTokens } from './session'
+import { clearAuthSession, getAccessToken, getRefreshToken, readStoredUser, readStoredValue, STORAGE_KEYS, storeAuthSession, storeTokens } from './session'
 
 const createStorage = () => {
   const values = new Map()
@@ -39,6 +39,7 @@ describe('BoardPAC session storage', () => {
     storeAuthSession({ user: { id: 1 }, accessToken: 'a', refreshToken: 'r' })
     clearAuthSession()
     expect(localStorage.getItem(STORAGE_KEYS.deviceId)).toBe('device-1')
+    expect(readStoredValue(STORAGE_KEYS.deviceId)).toBe('device-1')
     expect(localStorage.getItem('unrelated')).toBe('keep-me')
     expect(sessionStorage.getItem(STORAGE_KEYS.accessToken)).toBeNull()
     expect(readStoredUser()).toBeNull()

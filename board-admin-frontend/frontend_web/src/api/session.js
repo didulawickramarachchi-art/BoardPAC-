@@ -20,7 +20,13 @@ try {
   }
 } catch { /* Storage may be unavailable in private browsing. */ }
 
-export const readStoredValue = key => browserStorage()?.getItem(key) || ''
+export const readStoredValue = key => {
+  try {
+    return (key === STORAGE_KEYS.deviceId ? globalThis.localStorage : browserStorage())?.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
 
 export const readStoredUser = () => {
   const value = readStoredValue(STORAGE_KEYS.currentUser)
