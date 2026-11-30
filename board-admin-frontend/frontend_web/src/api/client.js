@@ -14,6 +14,17 @@ export const api = axios.create({
 const refreshClient = axios.create({ baseURL, timeout: 20000 })
 let refreshRequest
 
+export const refreshSession = async () => {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) throw new Error('Your session has expired. Please sign in again.')
+  refreshRequest ||= refreshClient.post(AUTH_ENDPOINTS.refreshToken, { refreshToken }).finally(() => { refreshRequest = null })
+  const { data } = await refreshRequest
+  const token = data.accessToken || data.token
+  if (!token) throw new Error('Could not refresh your session. Please sign in again.')
+  storeTokens({ accessToken: token, refreshToken: data.refreshToken })
+  return token
+}
+
 const isPublicAuthRequest = url => Object.values(AUTH_ENDPOINTS).some(path => String(url || '').includes(path))
 
 const redirectToLogin = () => {
@@ -39,11 +50,7 @@ api.interceptors.response.use(response => response, async error => {
   }
   request._retry = true
   try {
-    refreshRequest ||= refreshClient.post(AUTH_ENDPOINTS.refreshToken, { refreshToken }).finally(() => { refreshRequest = null })
-    const { data } = await refreshRequest
-    const token = data.accessToken || data.token
-    if (!token) throw error
-    storeTokens({ accessToken: token, refreshToken: data.refreshToken })
+    const token = await refreshSession()
     request.headers.Authorization = `Bearer ${token}`
     return api(request)
   } catch (refreshError) {

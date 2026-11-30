@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage } from '../../api/client'
+import { api, errorMessage, refreshSession } from '../../api/client'
+import { useAuth } from '../../state/AuthContext'
 
 export default function ContentVisibilityPage() {
+  const { refreshUser } = useAuth()
   const [period, setPeriod] = useState(null)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -17,6 +19,23 @@ export default function ContentVisibilityPage() {
   }
   useEffect(() => { load().catch(err => setError(errorMessage(err))) }, [])
 
+  const runAdminAction = async action => {
+    try { return await action() } catch (err) {
+      if (err.response?.status !== 403) throw err
+      try {
+        await refreshSession()
+        const account = await refreshUser()
+        if (account.role !== 'ADMIN') throw new Error('This account no longer has administrator access. Please sign in with an admin account.', { cause: err })
+        return await action()
+      } catch (retryError) {
+        if (retryError.response?.status === 403) {
+          throw new Error('This session was denied administrator access. Sign out, then sign in again before saving.', { cause: retryError })
+        }
+        throw retryError
+      }
+    }
+  }
+
   const save = async event => {
     event.preventDefault()
     setError('')
@@ -24,7 +43,7 @@ export default function ContentVisibilityPage() {
     if (startDate > endDate) return setError('The end date must be on or after the start date.')
     setBusy(true)
     try {
-      await api.put('/content-visibility', { startDate, endDate })
+      await runAdminAction(() => api.put('/content-visibility', { startDate, endDate }))
       await load()
       setNotice('Meetings in this date range and their papers are now hidden from non-admin users.')
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
@@ -35,7 +54,7 @@ export default function ContentVisibilityPage() {
     setError('')
     setNotice('')
     try {
-      await api.delete('/content-visibility')
+      await runAdminAction(() => api.delete('/content-visibility'))
       await load()
       setNotice('Hidden date range cleared. Meetings and papers are visible again.')
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
