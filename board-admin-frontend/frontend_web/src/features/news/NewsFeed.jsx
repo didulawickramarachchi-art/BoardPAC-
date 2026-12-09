@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, PartyPopper, Pencil, Plus, Share2, ThumbsUp, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, ChevronDown, ChevronUp, Heart, Link, MessageCircle, PartyPopper, Pencil, Plus, Share2, ThumbsUp, Trash2, X } from 'lucide-react'
 import { api, errorMessage } from '../../api/client'
 import { collectionFrom } from '../../api/response'
 import { loadImage, publicImageUrl, uploadFile } from '../../api/files'
@@ -54,6 +54,8 @@ export default function NewsFeed({ canManage }) {
   const [imageSources, setImageSources] = useState({})
   const [selectedImage, setSelectedImage] = useState(null)
   const [selectedPost, setSelectedPost] = useState(null)
+  const [savedPosts, setSavedPosts] = useState({})
+  const [linkCopied, setLinkCopied] = useState(false)
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems(collectionFrom((await api.get('/news', { params: { limit: 50 } })).data)) } catch (err) { setError(errorMessage(err)) } finally { setLoading(false) } }, [])
   useEffect(() => { const timer = window.setTimeout(load, 300); return () => window.clearTimeout(timer) }, [load])
   useEffect(() => {
@@ -99,6 +101,21 @@ export default function NewsFeed({ canManage }) {
   const move = async (index, direction) => { const target = index + direction; if (target < 0 || target >= items.length) return; const next = [...items]; [next[index], next[target]] = [next[target], next[index]]; setItems(next); try { await api.put('/news/order', { orderedIds: next.map(item => item.id) }) } catch (err) { setError(errorMessage(err)); await load() } }
   const removeExistingImage = imageUrl => setForm(current => ({ ...current, imageUrls: current.imageUrls.filter(value => value !== imageUrl) }))
   const postImages = item => item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : []
+  const articleMinutes = item => Math.max(1, Math.ceil((item.content || '').trim().split(/\s+/).filter(Boolean).length / 220))
+  const articleLink = item => `${window.location.origin}/dashboard#news-${item.id}`
+  const shareArticle = async item => {
+    try {
+      if (navigator.share) await navigator.share({ title: item.title, text: (item.content || '').slice(0, 180), url: articleLink(item) })
+      else await copyArticleLink(item)
+    } catch { /* Share sheet dismissed. */ }
+  }
+  const copyArticleLink = async item => {
+    try {
+      await navigator.clipboard.writeText(articleLink(item))
+      setLinkCopied(true)
+      window.setTimeout(() => setLinkCopied(false), 1800)
+    } catch { setError('Could not copy the article link.') }
+  }
   const openImage = (event, item, imageUrl) => {
     event.stopPropagation()
     setSelectedImage({ src: imageSources[imageUrl] || publicImageUrl(imageUrl), alt: item.title })
@@ -132,11 +149,21 @@ export default function NewsFeed({ canManage }) {
     </form>}
     {error && <ErrorState error={error} retry={load} />}
     {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <NewsFeedCard key={item.id} item={item} image={imageSources[postImages(item)[0]] || (postImages(item)[0] ? publicImageUrl(postImages(item)[0]) : '')} onOpen={() => setSelectedPost(item)} onReact={type => react(item.id, type)} selectedReaction={item.currentReaction} onManage={postControls(item, index)} />)}</div>}
-    {selectedPost && <div className="news-post-viewer" role="dialog" aria-modal="true" aria-label="News post" onClick={() => setSelectedPost(null)}>
-      <article className="panel news-post-detail" onClick={event => event.stopPropagation()}>
-        <header className="news-post-detail-head"><span>{selectedPost.badgeLabel || 'BOARD NEWS'}</span><button className="icon-button" aria-label="Close news post" onClick={() => setSelectedPost(null)}><X /></button></header>
-        {postImagesView(selectedPost)}
-        <div className="news-post-detail-content"><h2>{selectedPost.title}</h2><p className="news-post-full-content">{selectedPost.content}</p>{postActivity(selectedPost)}</div>
+    {selectedPost && <div className="news-post-viewer" role="dialog" aria-modal="true" aria-label={`News article: ${selectedPost.title}`} onClick={() => setSelectedPost(null)}>
+      <article className="news-article-modal" onClick={event => event.stopPropagation()}>
+        <header className="news-article-toolbar"><div><span className="news-article-brand">SLPA BOARD NEWS</span><span className="news-article-category">{selectedPost.badgeLabel || 'BOARD NEWS'}</span></div><button className="news-article-close" aria-label="Close news article" onClick={() => setSelectedPost(null)}><X /></button></header>
+        <div className="news-article-scroll">
+          {postImages(selectedPost).length > 0 && <div className="news-article-featured">{postImagesView(selectedPost)}</div>}
+          <div className="news-article-content">
+            <span className="news-article-eyebrow">{selectedPost.badgeLabel || 'BOARD NEWS'}</span>
+            <h1>{selectedPost.title}</h1>
+            <p className="news-article-summary">{(selectedPost.content || '').split(/\n\s*\n/)[0]}</p>
+            <div className="news-article-byline"><span className="news-publisher-mark">S</span><div><b>{selectedPost.createdByName || 'SLPA Board'}</b><small>{selectedPost.createdAt ? new Date(selectedPost.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'Latest update'} · {articleMinutes(selectedPost)} min read</small></div></div>
+            <div className="news-article-actions"><button onClick={() => shareArticle(selectedPost)}><Share2 />Share</button><button onClick={() => copyArticleLink(selectedPost)}>{linkCopied ? <Check /> : <Link />}{linkCopied ? 'Link copied' : 'Copy link'}</button><button className={savedPosts[selectedPost.id] ? 'saved' : ''} onClick={() => setSavedPosts(current => ({ ...current, [selectedPost.id]: !current[selectedPost.id] }))}>{savedPosts[selectedPost.id] ? <Check /> : <Bookmark />}{savedPosts[selectedPost.id] ? 'Saved' : 'Save'}</button></div>
+            <div className="news-article-body">{(selectedPost.content || '').split(/\n\s*\n/).map((paragraph, index) => paragraph.trim() && <p key={index}>{paragraph}</p>)}</div>
+            <div className="news-article-engagement">{postActivity(selectedPost)}</div>
+          </div>
+        </div>
       </article>
     </div>}
     {selectedImage && <div className="news-image-viewer" role="dialog" aria-modal="true" aria-label="News photo" onClick={() => setSelectedImage(null)}><button className="news-image-viewer-close" aria-label="Close image" onClick={() => setSelectedImage(null)}><X /></button><img src={selectedImage.src} alt={selectedImage.alt} onClick={event => event.stopPropagation()} /></div>}
