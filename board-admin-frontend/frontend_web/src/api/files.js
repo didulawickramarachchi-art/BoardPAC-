@@ -25,6 +25,12 @@ export const uploadFile = async ({ file, meetingId, paperId, onProgress }) => {
   return uploadedFilePath(data)
 }
 
+export const loadImage = async url => {
+  if (!url) return ''
+  const { data } = await api.get(url, { responseType: 'blob' })
+  return URL.createObjectURL(data)
+}
+
 export const downloadFile = async (url, fallbackName = 'document', config = {}) => {
   if (!url) throw new Error('A download URL is required.')
   const { data, headers } = await api.get(url, { ...config, responseType: 'blob' })
