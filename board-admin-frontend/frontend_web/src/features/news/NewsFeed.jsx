@@ -98,11 +98,11 @@ export default function NewsFeed({ canManage }) {
       <button className="primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Publish'}</button>
     </form>}
     {error && <ErrorState error={error} retry={load} />}
-    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id}>
+    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id} role="button" tabIndex={0} aria-label={`Open news: ${item.title}`} onClick={() => setSelectedPost(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPost(item) } }}>
       <div className="news-preview-image">{postImagesView(item, true)}<span>{item.badgeLabel || 'BOARD NEWS'}</span></div>
       <div className="news-preview-content"><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</small>
         <h3>{item.title}</h3><p>{item.content}</p>
-        <button className="news-open-hint" onClick={() => setSelectedPost(item)}><span className="news-open-icon"><ArrowUpRight /></span>Find out more</button>
+        <span className="news-open-hint"><span className="news-open-icon"><ArrowUpRight /></span>Find out more</span>
       </div>
       {postControls(item, index)}
     </article>)}</div>}
