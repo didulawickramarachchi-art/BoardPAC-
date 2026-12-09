@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronUp, Heart, MessageCircle, PartyPopper, Pencil, Plus, ThumbsUp, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, ChevronDown, ChevronUp, Heart, MessageCircle, PartyPopper, Pencil, Plus, Share2, ThumbsUp, Trash2, X } from 'lucide-react'
 import { api, errorMessage } from '../../api/client'
 import { collectionFrom } from '../../api/response'
 import { loadImage, publicImageUrl, uploadFile } from '../../api/files'
@@ -7,6 +7,39 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/AsyncStat
 
 const emptyForm = { title: '', content: '', badgeLabel: 'BOARD NEWS', imageUrls: [] }
 const reactionOptions = [['LIKE', ThumbsUp], ['LOVE', Heart], ['CELEBRATE', PartyPopper]]
+
+function NewsFeedCard({ item, image, onOpen, onReact, onManage, selectedReaction }) {
+  const [saved, setSaved] = useState(false)
+  const summary = item.content || ''
+  const readingMinutes = Math.max(1, Math.ceil(summary.trim().split(/\s+/).filter(Boolean).length / 220))
+  const publishedAt = item.createdAt ? new Date(item.createdAt) : null
+  const share = async event => {
+    event.stopPropagation()
+    const url = `${window.location.origin}/dashboard#news-${item.id}`
+    try {
+      if (navigator.share) await navigator.share({ title: item.title, text: summary.slice(0, 180), url })
+      else if (navigator.clipboard) await navigator.clipboard.writeText(url)
+    } catch { /* Share sheet dismissed. */ }
+  }
+
+  return <article className="news-feed-card" aria-label={`News: ${item.title}`}>
+    <button className="news-card-open" onClick={onOpen} aria-label={`Read ${item.title}`}>
+      <div className="news-card-media">{image ? <img src={image} alt="" /> : <div className="news-image-placeholder">SLPA</div>}<span className="news-category">{item.badgeLabel || 'BOARD NEWS'}</span></div>
+      <div className="news-card-body">
+        <div className="news-card-meta"><span>{item.createdByName || 'SLPA Board'}</span><span>{publishedAt && !Number.isNaN(publishedAt.getTime()) ? publishedAt.toLocaleDateString() : 'Latest'} · {readingMinutes} min read</span></div>
+        <h3>{item.title}</h3><p>{summary}</p>
+        <span className="news-read-more">Read story <ArrowUpRight /></span>
+      </div>
+    </button>
+    <footer className="news-card-actions">
+      <button className={saved ? 'is-saved' : ''} aria-label={saved ? 'Remove bookmark' : 'Bookmark story'} title={saved ? 'Saved' : 'Save'} onClick={() => setSaved(value => !value)}>{saved ? <Check /> : <Bookmark />}</button>
+      <button aria-label="Share story" title="Share" onClick={share}><Share2 /></button>
+      <span className="news-card-action-spacer" />
+      {reactionOptions.map(([type, Icon]) => <button className={selectedReaction === type ? 'is-reacted' : ''} aria-label={`React ${type.toLowerCase()}`} title={type} key={type} onClick={() => onReact(type)}><Icon />{item.reactionCounts?.[type] || 0}</button>)}
+      {onManage}
+    </footer>
+  </article>
+}
 
 export default function NewsFeed({ canManage }) {
   const [items, setItems] = useState([])
@@ -76,8 +109,8 @@ export default function NewsFeed({ canManage }) {
     <button className="icon-button" aria-label="Edit post" onClick={() => edit(item)}><Pencil /></button>
     <button className="icon-button" aria-label="Delete post" onClick={() => remove(item.id)}><Trash2 /></button>
   </div>
-  const postImagesView = (item, firstOnly = false) => postImages(item).length > 0 && <div className="news-images">
-    {(firstOnly ? postImages(item).slice(0, 1) : postImages(item)).map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={event => openImage(event, item, imageUrl)}>
+  const postImagesView = item => postImages(item).length > 0 && <div className="news-images">
+    {postImages(item).map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={event => openImage(event, item, imageUrl)}>
       <img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt={item.title} />
     </button>)}
   </div>
@@ -98,14 +131,7 @@ export default function NewsFeed({ canManage }) {
       <button className="primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Publish'}</button>
     </form>}
     {error && <ErrorState error={error} retry={load} />}
-    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id} role="button" tabIndex={0} aria-label={`Open news: ${item.title}`} onClick={() => setSelectedPost(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPost(item) } }}>
-      <div className="news-preview-image">{postImagesView(item, true)}<span>{item.badgeLabel || 'BOARD NEWS'}</span></div>
-      <div className="news-preview-content"><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</small>
-        <h3>{item.title}</h3><p>{item.content}</p>
-        <span className="news-open-hint"><span className="news-open-icon"><ArrowUpRight /></span>Find out more</span>
-      </div>
-      {postControls(item, index)}
-    </article>)}</div>}
+    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <NewsFeedCard key={item.id} item={item} image={imageSources[postImages(item)[0]] || (postImages(item)[0] ? publicImageUrl(postImages(item)[0]) : '')} onOpen={() => setSelectedPost(item)} onReact={type => react(item.id, type)} selectedReaction={item.currentReaction} onManage={postControls(item, index)} />)}</div>}
     {selectedPost && <div className="news-post-viewer" role="dialog" aria-modal="true" aria-label="News post" onClick={() => setSelectedPost(null)}>
       <article className="panel news-post-detail" onClick={event => event.stopPropagation()}>
         <header className="news-post-detail-head"><span>{selectedPost.badgeLabel || 'BOARD NEWS'}</span><button className="icon-button" aria-label="Close news post" onClick={() => setSelectedPost(null)}><X /></button></header>
