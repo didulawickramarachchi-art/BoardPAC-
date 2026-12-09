@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, Heart, MessageCircle, PartyPopper, Pencil, Plus, ThumbsUp, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronUp, Heart, MessageCircle, PartyPopper, Pencil, Plus, ThumbsUp, Trash2, X } from 'lucide-react'
 import { api, errorMessage } from '../../api/client'
 import { collectionFrom } from '../../api/response'
 import { loadImage, publicImageUrl, uploadFile } from '../../api/files'
@@ -76,8 +76,8 @@ export default function NewsFeed({ canManage }) {
     <button className="icon-button" aria-label="Edit post" onClick={() => edit(item)}><Pencil /></button>
     <button className="icon-button" aria-label="Delete post" onClick={() => remove(item.id)}><Trash2 /></button>
   </div>
-  const postImagesView = item => postImages(item).length > 0 && <div className="news-images">
-    {postImages(item).map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={event => openImage(event, item, imageUrl)}>
+  const postImagesView = (item, firstOnly = false) => postImages(item).length > 0 && <div className="news-images">
+    {(firstOnly ? postImages(item).slice(0, 1) : postImages(item)).map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={event => openImage(event, item, imageUrl)}>
       <img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt={item.title} />
     </button>)}
   </div>
@@ -98,12 +98,13 @@ export default function NewsFeed({ canManage }) {
       <button className="primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Publish'}</button>
     </form>}
     {error && <ErrorState error={error} retry={load} />}
-    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id} role="button" tabIndex={0} aria-label={`Open news: ${item.title}`} onClick={() => setSelectedPost(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPost(item) } }}>
-      {postImagesView(item)}
-      <div className="news-card-head"><span>{item.badgeLabel || 'BOARD NEWS'}</span>{postControls(item, index)}</div>
-      <h3>{item.title}</h3><p>{item.content}</p>
-      <small>{item.createdByName || 'Board Secretary'} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small>
-      <span className="news-open-hint">Open full post <ChevronDown /></span>
+    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id}>
+      <div className="news-preview-image">{postImagesView(item, true)}<span>{item.badgeLabel || 'BOARD NEWS'}</span></div>
+      <div className="news-preview-content"><small>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</small>
+        <h3>{item.title}</h3><p>{item.content}</p>
+        <button className="news-open-hint" onClick={() => setSelectedPost(item)}><span className="news-open-icon"><ArrowUpRight /></span>Find out more</button>
+      </div>
+      {postControls(item, index)}
     </article>)}</div>}
     {selectedPost && <div className="news-post-viewer" role="dialog" aria-modal="true" aria-label="News post" onClick={() => setSelectedPost(null)}>
       <article className="panel news-post-detail" onClick={event => event.stopPropagation()}>
