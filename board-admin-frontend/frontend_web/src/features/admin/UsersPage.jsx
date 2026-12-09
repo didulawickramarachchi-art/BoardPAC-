@@ -33,6 +33,27 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [modal, setModal] = useState(null)
   const [actionUserId, setActionUserId] = useState(null)
   const [actionMenuPosition, setActionMenuPosition] = useState(null)
+  useEffect(() => {
+    if (actionUserId == null) return undefined
+    const closeOnOutsideClick = event => {
+      if (!event.target.closest('.user-more-wrap, .user-action-menu')) {
+        setActionUserId(null)
+        setActionMenuPosition(null)
+      }
+    }
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') {
+        setActionUserId(null)
+        setActionMenuPosition(null)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [actionUserId])
   const load = async () => { setLoading(true); setError(''); try { const { data } = await api.get('/users/paged', { params: { page, size: 10, search: query || undefined, status: status || undefined } }); setRows(data.content || []); setTotalPages(data.totalPages || 0) } catch (err) { setError(errorMessage(err)) } finally { setLoading(false) } }
   useEffect(() => { load() }, [page, query, status])
   const run = async (path, message) => { setError(''); try { await api.put(path); setNotice(message); await load() } catch (err) { setError(errorMessage(err)) } }
