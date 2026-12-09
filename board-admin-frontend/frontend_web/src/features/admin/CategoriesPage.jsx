@@ -73,7 +73,14 @@ export default function CategoriesPage({ canManage }) {
     try { await api.delete(`/categories/${category.id}`); setNotice('Category deleted.'); await load() }
     catch (err) { setError(errorMessage(err)) }
   }
-  const imageFor = category => imageSources[category.imageUrl] || publicImageUrl(category.imageUrl)
+  const imageFor = url => {
+    if (!url) return ''
+    if (imageSources[url]) return imageSources[url]
+    // Content uploads need the authenticated blob request above; a native img
+    // request cannot send the session's bearer token.
+    if (String(url).includes('/api/files/content/')) return ''
+    return publicImageUrl(url)
+  }
 
   return <div className="page categories-page">
     <div className="page-heading"><div><span className="breadcrumb">Home / Categories</span><h2>Categories</h2><p>Organize board content into clear business categories.</p></div>{canManage && <button className="primary" onClick={startCreate}><Plus /> Add category</button>}</div>
@@ -82,7 +89,7 @@ export default function CategoriesPage({ canManage }) {
       <div className="toolbar categories-toolbar"><label className="search"><Search /><input aria-label="Search categories" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search categories..." /></label><button className="icon-button bordered" aria-label="Refresh categories" title="Refresh" onClick={load}><RefreshCw /></button><span className="result-count">{visible.length} {visible.length === 1 ? 'category' : 'categories'}</span></div>
       {error && !editor && <ErrorState error={error} retry={load} />}
       {loading ? <LoadingState label="Loading categories…" /> : visible.length === 0 ? <EmptyState title={search ? 'No matching categories' : 'No categories yet'} description={search ? 'Try another search.' : 'Add a category to organize board content.'} /> : <div className="category-grid">{visible.map(category => <article className="category-card" key={category.id}>
-        <div className="category-card-image">{imageFor(category) ? <img src={imageFor(category)} alt={category.displayName || category.name} onError={event => { event.currentTarget.style.display = 'none'; event.currentTarget.nextElementSibling?.classList.add('is-visible') }} /> : null}<div className={`category-image-placeholder${imageFor(category) ? '' : ' is-visible'}`}><Tags /><span>SLPA Board</span></div></div>
+        <div className="category-card-image">{imageFor(category.imageUrl) ? <img src={imageFor(category.imageUrl)} alt={category.displayName || category.name} onError={event => { event.currentTarget.style.display = 'none'; event.currentTarget.nextElementSibling?.classList.add('is-visible') }} /> : null}<div className={`category-image-placeholder${imageFor(category.imageUrl) ? '' : ' is-visible'}`}><Tags /><span>SLPA Board</span></div></div>
         <div className="category-card-content"><div className="category-card-title"><h3>{category.displayName || category.name}</h3><span className="category-order">Order {category.displayOrder ?? '—'}</span></div><p>{category.name}</p>
           {canManage && <div className="category-card-actions"><button className="secondary" onClick={() => startEdit(category)}><Pencil />Edit</button><button className="category-delete" onClick={() => remove(category)}><Trash2 />Delete</button></div>}
         </div>
@@ -91,7 +98,7 @@ export default function CategoriesPage({ canManage }) {
     {editor && <div className="modal-layer" role="dialog" aria-modal="true" aria-label={editor.mode === 'edit' ? 'Edit category' : 'Add category'} onClick={() => !saving && setEditor(null)}><form className="modal category-editor" onSubmit={save} onClick={event => event.stopPropagation()}>
       <header className="modal-head"><div><span className="eyebrow">{editor.mode === 'edit' ? 'Update category' : 'New category'}</span><h2>{editor.mode === 'edit' ? 'Edit category' : 'Add category'}</h2></div><button type="button" className="icon-button" aria-label="Close" onClick={() => setEditor(null)}><X /></button></header>
       <div className="category-editor-fields"><label>Category name<input required maxLength="120" value={form.name} onChange={event => setForm(current => ({ ...current, name: event.target.value }))} /></label><label>Display name<input required maxLength="120" value={form.displayName} onChange={event => setForm(current => ({ ...current, displayName: event.target.value }))} /></label><label>Display order<input type="number" value={form.displayOrder} onChange={event => setForm(current => ({ ...current, displayOrder: event.target.value }))} /></label><label>Image URL<input type="url" placeholder="https://…" value={form.imageUrl} onChange={event => { setFile(null); setForm(current => ({ ...current, imageUrl: event.target.value })) }} /></label><label className="category-file-field">Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => setFile(event.target.files?.[0] || null)} /><small>Choose an image to replace the current URL.</small></label>
-        <div className="category-preview"><span>Image preview</span>{preview || (form.imageUrl && (imageSources[form.imageUrl] || publicImageUrl(form.imageUrl))) ? <img src={preview || imageSources[form.imageUrl] || publicImageUrl(form.imageUrl)} alt="Category preview" /> : <div className="category-image-placeholder is-visible"><Image /><span>Category photo</span></div>}</div>
+        <div className="category-preview"><span>Image preview</span>{preview || imageFor(form.imageUrl) ? <img src={preview || imageFor(form.imageUrl)} alt="Category preview" onError={event => { event.currentTarget.style.display = 'none'; event.currentTarget.nextElementSibling?.classList.add('is-visible') }} /> : null}<div className={`category-image-placeholder${preview || imageFor(form.imageUrl) ? '' : ' is-visible'}`}><Image /><span>Category photo</span></div></div>
       </div>
       {error && <div className="alert error" role="alert">{error}</div>}
       <footer className="modal-actions"><button type="button" className="secondary" disabled={saving} onClick={() => setEditor(null)}>Cancel</button><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save category'}</button></footer>
