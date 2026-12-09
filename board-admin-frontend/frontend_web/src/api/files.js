@@ -5,7 +5,10 @@ import { uploadedFilePath } from './response'
 export const publicImageUrl = value => {
   if (!value) return ''
   try {
-    const url = new URL(value, window.location.origin)
+    // Upload responses commonly return a root-relative path. Resolve those
+    // against the API origin so the browser requests the file from the backend.
+    const apiBaseUrl = api.defaults.baseURL || window.location.origin
+    const url = new URL(value, `${new URL(apiBaseUrl, window.location.origin).origin}/`)
     if (url.pathname.startsWith('/api/files/public/')) return `${url.pathname}${url.search}`
     return url.href
   } catch {
