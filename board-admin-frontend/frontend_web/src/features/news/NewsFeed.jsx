@@ -20,6 +20,7 @@ export default function NewsFeed({ canManage }) {
   const [error, setError] = useState('')
   const [imageSources, setImageSources] = useState({})
   const [selectedImage, setSelectedImage] = useState(null)
+  const [selectedPost, setSelectedPost] = useState(null)
   const load = useCallback(async () => { setLoading(true); setError(''); try { setItems(collectionFrom((await api.get('/news', { params: { limit: 50 } })).data)) } catch (err) { setError(errorMessage(err)) } finally { setLoading(false) } }, [])
   useEffect(() => { const timer = window.setTimeout(load, 300); return () => window.clearTimeout(timer) }, [load])
   useEffect(() => {
@@ -46,11 +47,16 @@ export default function NewsFeed({ canManage }) {
     }
   }, [items])
   useEffect(() => {
-    if (!selectedImage) return undefined
-    const closeOnEscape = event => event.key === 'Escape' && setSelectedImage(null)
+    if (!selectedImage && !selectedPost) return undefined
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') {
+        setSelectedImage(null)
+        setSelectedPost(null)
+      }
+    }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [selectedImage])
+  }, [selectedImage, selectedPost])
   const closeEditor = () => { setOpen(false); setEditing(null); setForm(emptyForm); setFiles([]) }
   const edit = item => { setEditing(item.id); setForm({ title: item.title, content: item.content, badgeLabel: item.badgeLabel || 'BOARD NEWS', imageUrls: item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : [] }); setFiles([]); setOpen(true) }
   const save = async event => { event.preventDefault(); if (form.imageUrls.length + files.length > 10) return setError('A news post can contain up to 10 images.'); setSaving(true); setError(''); try { const uploaded = await Promise.all(files.map(file => uploadFile({ file }))); const body = { ...form, imageUrls: [...form.imageUrls, ...uploaded] }; if (editing) await api.put(`/news/${editing}`, body); else await api.post('/news', body); closeEditor(); await load() } catch (err) { setError(errorMessage(err)) } finally { setSaving(false) } }
@@ -59,5 +65,53 @@ export default function NewsFeed({ canManage }) {
   const sendComment = async id => { const message = comment[id]?.trim(); if (!message) return; try { const { data } = await api.post(`/news/${id}/comments`, { message }); setItems(current => current.map(item => item.id === id ? data : item)); setComment(current => ({ ...current, [id]: '' })) } catch (err) { setError(errorMessage(err)) } }
   const move = async (index, direction) => { const target = index + direction; if (target < 0 || target >= items.length) return; const next = [...items]; [next[index], next[target]] = [next[target], next[index]]; setItems(next); try { await api.put('/news/order', { orderedIds: next.map(item => item.id) }) } catch (err) { setError(errorMessage(err)); await load() } }
   const removeExistingImage = imageUrl => setForm(current => ({ ...current, imageUrls: current.imageUrls.filter(value => value !== imageUrl) }))
-  return <section className="news-section"><div className="section-title"><div><h3>Board news</h3><p>Updates and conversations from your board.</p></div>{canManage && <button className="primary" onClick={() => open ? closeEditor() : setOpen(true)}>{open ? <X /> : <Plus />}{open ? 'Close editor' : 'Create news'}</button>}</div>{open && <form className="panel news-form" onSubmit={save}><input required maxLength="300" placeholder="Title" value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /><input required maxLength="30" placeholder="Badge label" value={form.badgeLabel} onChange={event => setForm({ ...form, badgeLabel: event.target.value })} /><textarea required maxLength="100000" placeholder="News content" value={form.content} onChange={event => setForm({ ...form, content: event.target.value })} /><label>Images ({form.imageUrls.length + files.length}/10)<input type="file" multiple accept="image/*" onChange={event => setFiles(Array.from(event.target.files || []).slice(0, 10 - form.imageUrls.length))} /></label>{form.imageUrls.length > 0 && <div className="news-image-editor">{form.imageUrls.map(imageUrl => <span key={imageUrl}><img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt="" /><button type="button" aria-label="Remove image" onClick={() => removeExistingImage(imageUrl)}><X /></button></span>)}</div>}<button className="primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Publish'}</button></form>}{error && <ErrorState error={error} retry={load} />}{loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => { const images = item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : []; return <article className="panel news-card" key={item.id}>{images.length > 0 && <div className="news-images">{images.map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={() => setSelectedImage({ src: imageSources[imageUrl] || publicImageUrl(imageUrl), alt: item.title })}><img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt={item.title} /></button>)}</div>}<div className="news-card-head"><span>{item.badgeLabel || 'BOARD NEWS'}</span>{canManage && <div><button className="icon-button" disabled={index === 0} aria-label="Move post up" onClick={() => move(index, -1)}><ChevronUp /></button><button className="icon-button" disabled={index === items.length - 1} aria-label="Move post down" onClick={() => move(index, 1)}><ChevronDown /></button><button className="icon-button" aria-label="Edit post" onClick={() => edit(item)}><Pencil /></button><button className="icon-button" aria-label="Delete post" onClick={() => remove(item.id)}><Trash2 /></button></div>}</div><h3>{item.title}</h3><p>{item.content}</p><small>{item.createdByName || 'Board Secretary'} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small><div className="news-actions">{reactionOptions.map(([type, Icon]) => <button onClick={() => react(item.id, type)} className={item.currentReaction === type ? 'selected' : ''} title={type} key={type}><Icon />{item.reactionCounts?.[type] || 0}</button>)}<span><MessageCircle />{item.comments?.length || 0}</span></div>{(item.comments || []).slice(-3).map(value => <p className="news-comment" key={value.id}><b>{value.userName || 'User'}</b> {value.message}</p>)}<div className="reply-compose"><input value={comment[item.id] || ''} onChange={event => setComment(current => ({ ...current, [item.id]: event.target.value }))} placeholder="Add a comment…" /><button className="secondary" onClick={() => sendComment(item.id)}>Post</button></div></article> })}</div>}{selectedImage && <div className="news-image-viewer" role="dialog" aria-modal="true" aria-label="News photo" onClick={() => setSelectedImage(null)}><button className="news-image-viewer-close" aria-label="Close image" onClick={() => setSelectedImage(null)}><X /></button><img src={selectedImage.src} alt={selectedImage.alt} onClick={event => event.stopPropagation()} /></div>}</section>
+  const postImages = item => item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : []
+  const openImage = (event, item, imageUrl) => {
+    event.stopPropagation()
+    setSelectedImage({ src: imageSources[imageUrl] || publicImageUrl(imageUrl), alt: item.title })
+  }
+  const postControls = (item, index) => canManage && <div className="news-manage-actions" onClick={event => event.stopPropagation()}>
+    <button className="icon-button" disabled={index === 0} aria-label="Move post up" onClick={() => move(index, -1)}><ChevronUp /></button>
+    <button className="icon-button" disabled={index === items.length - 1} aria-label="Move post down" onClick={() => move(index, 1)}><ChevronDown /></button>
+    <button className="icon-button" aria-label="Edit post" onClick={() => edit(item)}><Pencil /></button>
+    <button className="icon-button" aria-label="Delete post" onClick={() => remove(item.id)}><Trash2 /></button>
+  </div>
+  const postImagesView = item => postImages(item).length > 0 && <div className="news-images">
+    {postImages(item).map(imageUrl => <button className="news-image-button" key={imageUrl} aria-label="View image at full size" onClick={event => openImage(event, item, imageUrl)}>
+      <img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt={item.title} />
+    </button>)}
+  </div>
+  const postActivity = item => <>
+    <small>{item.createdByName || 'Board Secretary'} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small>
+    <div className="news-actions">{reactionOptions.map(([type, Icon]) => <button onClick={() => react(item.id, type)} className={item.currentReaction === type ? 'selected' : ''} title={type} key={type}><Icon />{item.reactionCounts?.[type] || 0}</button>)}<span><MessageCircle />{item.comments?.length || 0}</span></div>
+    {(item.comments || []).slice(-3).map(value => <p className="news-comment" key={value.id}><b>{value.userName || 'User'}</b> {value.message}</p>)}
+    <div className="reply-compose"><input value={comment[item.id] || ''} onChange={event => setComment(current => ({ ...current, [item.id]: event.target.value }))} placeholder="Add a comment…" /><button className="secondary" onClick={() => sendComment(item.id)}>Post</button></div>
+  </>
+  return <section className="news-section">
+    <div className="section-title"><div><h3>Board news</h3><p>Updates and conversations from your board.</p></div>{canManage && <button className="primary" onClick={() => open ? closeEditor() : setOpen(true)}>{open ? <X /> : <Plus />}{open ? 'Close editor' : 'Create news'}</button>}</div>
+    {open && <form className="panel news-form" onSubmit={save}>
+      <input required maxLength="300" placeholder="Title" value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} />
+      <input required maxLength="30" placeholder="Badge label" value={form.badgeLabel} onChange={event => setForm({ ...form, badgeLabel: event.target.value })} />
+      <textarea required maxLength="100000" placeholder="News content" value={form.content} onChange={event => setForm({ ...form, content: event.target.value })} />
+      <label>Images ({form.imageUrls.length + files.length}/10)<input type="file" multiple accept="image/*" onChange={event => setFiles(Array.from(event.target.files || []).slice(0, 10 - form.imageUrls.length))} /></label>
+      {form.imageUrls.length > 0 && <div className="news-image-editor">{form.imageUrls.map(imageUrl => <span key={imageUrl}><img src={imageSources[imageUrl] || publicImageUrl(imageUrl)} alt="" /><button type="button" aria-label="Remove image" onClick={() => removeExistingImage(imageUrl)}><X /></button></span>)}</div>}
+      <button className="primary" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Publish'}</button>
+    </form>}
+    {error && <ErrorState error={error} retry={load} />}
+    {loading ? <LoadingState label="Loading board news…" /> : !items.length ? <EmptyState title="No board news" /> : <div className="news-grid">{items.map((item, index) => <article className="panel news-card news-preview-card" key={item.id} role="button" tabIndex={0} aria-label={`Open news: ${item.title}`} onClick={() => setSelectedPost(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPost(item) } }}>
+      {postImagesView(item)}
+      <div className="news-card-head"><span>{item.badgeLabel || 'BOARD NEWS'}</span>{postControls(item, index)}</div>
+      <h3>{item.title}</h3><p>{item.content}</p>
+      <small>{item.createdByName || 'Board Secretary'} · {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}</small>
+      <span className="news-open-hint">Open full post <ChevronDown /></span>
+    </article>)}</div>}
+    {selectedPost && <div className="news-post-viewer" role="dialog" aria-modal="true" aria-label="News post" onClick={() => setSelectedPost(null)}>
+      <article className="panel news-post-detail" onClick={event => event.stopPropagation()}>
+        <header className="news-post-detail-head"><span>{selectedPost.badgeLabel || 'BOARD NEWS'}</span><button className="icon-button" aria-label="Close news post" onClick={() => setSelectedPost(null)}><X /></button></header>
+        {postImagesView(selectedPost)}
+        <div className="news-post-detail-content"><h2>{selectedPost.title}</h2><p className="news-post-full-content">{selectedPost.content}</p>{postActivity(selectedPost)}</div>
+      </article>
+    </div>}
+    {selectedImage && <div className="news-image-viewer" role="dialog" aria-modal="true" aria-label="News photo" onClick={() => setSelectedImage(null)}><button className="news-image-viewer-close" aria-label="Close image" onClick={() => setSelectedImage(null)}><X /></button><img src={selectedImage.src} alt={selectedImage.alt} onClick={event => event.stopPropagation()} /></div>}
+  </section>
 }
